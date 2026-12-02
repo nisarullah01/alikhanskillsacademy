@@ -1,0 +1,8 @@
+{
+  "name": "Ali Khan Skills Academy",
+  "description": "Vocational and technical training academy offering Diploma in Information Technology (DIT) and CCTV Surveillance Engineering with certified online learning and student dashboard.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

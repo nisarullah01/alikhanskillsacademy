@@ -1,0 +1,268 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core helper primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'nisarullah49644@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // Validation blueprints
+    function isValidAdmin(data) {
+      return data.keys().hasAll(['uid', 'email', 'role', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'role', 'createdAt']) &&
+        data.uid is string && isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 5 && data.email.size() <= 160 &&
+        data.role == 'admin' &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidStudent(data) {
+      return data.keys().hasAll(['uid', 'fullName', 'email', 'phone', 'city', 'educationLevel', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'fullName', 'email', 'phone', 'city', 'educationLevel', 'createdAt', 'updatedAt']) &&
+        data.uid is string && isValidId(data.uid) &&
+        data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120 &&
+        data.email is string && data.email.size() >= 5 && data.email.size() <= 160 &&
+        data.phone is string && data.phone.size() >= 5 && data.phone.size() <= 30 &&
+        data.city is string && data.city.size() >= 2 && data.city.size() <= 80 &&
+        data.educationLevel is string && data.educationLevel.size() >= 2 && data.educationLevel.size() <= 80 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidEnrollment(data) {
+      return data.keys().hasAll([
+          'id', 'studentUid', 'studentName', 'studentEmail', 'phone', 'cnicOrId',
+          'courseId', 'courseTitle', 'studyMode', 'batchTiming',
+          'educationBackground', 'notes', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'studentUid', 'studentName', 'studentEmail', 'phone', 'cnicOrId',
+          'courseId', 'courseTitle', 'studyMode', 'batchTiming',
+          'educationBackground', 'notes', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id is string && isValidId(data.id) &&
+        data.studentUid is string && isValidId(data.studentUid) &&
+        data.studentName is string && data.studentName.size() >= 2 && data.studentName.size() <= 120 &&
+        data.studentEmail is string && data.studentEmail.size() >= 5 && data.studentEmail.size() <= 160 &&
+        data.phone is string && data.phone.size() >= 5 && data.phone.size() <= 30 &&
+        data.cnicOrId is string && data.cnicOrId.size() >= 5 && data.cnicOrId.size() <= 30 &&
+        data.courseId in ['dit-diploma', 'cctv-technician'] &&
+        data.courseTitle is string && data.courseTitle.size() >= 3 && data.courseTitle.size() <= 120 &&
+        data.studyMode in ['Online Portal', 'On-Campus Lab', 'Hybrid'] &&
+        data.batchTiming in ['Morning (09:00 AM)', 'Afternoon (02:00 PM)', 'Evening (06:00 PM)', 'Self-Paced Online'] &&
+        data.educationBackground is string && data.educationBackground.size() >= 2 && data.educationBackground.size() <= 120 &&
+        data.notes is string && data.notes.size() <= 500 &&
+        data.status in ['active', 'completed'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidLearningProgress(data) {
+      return data.keys().hasAll([
+          'id', 'enrollmentId', 'studentUid', 'courseId', 'completedModules',
+          'assessmentScore', 'assessmentPassed', 'certificateId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'enrollmentId', 'studentUid', 'courseId', 'completedModules',
+          'assessmentScore', 'assessmentPassed', 'certificateId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id is string && isValidId(data.id) &&
+        data.enrollmentId is string && isValidId(data.enrollmentId) &&
+        data.studentUid is string && isValidId(data.studentUid) &&
+        data.courseId in ['dit-diploma', 'cctv-technician'] &&
+        data.completedModules is list &&
+        data.completedModules.size() <= 12 &&
+        (data.completedModules.size() == 0 || (data.completedModules[0] is string && data.completedModules[0].size() <= 64)) &&
+        data.assessmentScore is number && data.assessmentScore >= 0 && data.assessmentScore <= 100 &&
+        data.assessmentPassed is bool &&
+        data.certificateId is string && data.certificateId.size() <= 64 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCertificate(data) {
+      return data.keys().hasAll([
+          'id', 'certificateNumber', 'studentUid', 'enrollmentId', 'progressId',
+          'recipientName', 'courseId', 'courseTitle', 'grade', 'scorePercent', 'status', 'issuedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'certificateNumber', 'studentUid', 'enrollmentId', 'progressId',
+          'recipientName', 'courseId', 'courseTitle', 'grade', 'scorePercent', 'status', 'issuedAt'
+        ]) &&
+        data.id is string && isValidId(data.id) &&
+        data.certificateNumber is string && data.certificateNumber.size() >= 6 &&
+        data.certificateNumber.size() <= 40 && data.certificateNumber.matches('^[A-Z0-9\\-]+$') &&
+        data.studentUid is string && isValidId(data.studentUid) &&
+        data.enrollmentId is string && isValidId(data.enrollmentId) &&
+        data.progressId is string && isValidId(data.progressId) &&
+        data.recipientName is string && data.recipientName.size() >= 2 && data.recipientName.size() <= 120 &&
+        data.courseId in ['dit-diploma', 'cctv-technician'] &&
+        data.courseTitle is string && data.courseTitle.size() >= 3 && data.courseTitle.size() <= 120 &&
+        data.grade in ['Distinction', 'Merit', 'Pass'] &&
+        data.scorePercent is number && data.scorePercent >= 70 && data.scorePercent <= 100 &&
+        data.status in ['valid', 'revoked'] &&
+        data.issuedAt is timestamp;
+    }
+
+    // Admin registry
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && (isOwner(adminUid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(adminUid) && isValidAdmin(incoming()) &&
+        incoming().uid == adminUid && incoming().createdAt == request.time;
+      allow update: if isAdmin() && isValidId(adminUid) && isValidAdmin(incoming()) &&
+        incoming().uid == existing().uid && incoming().createdAt == existing().createdAt;
+      allow delete: if isAdmin() && isValidId(adminUid);
+    }
+
+    // Student private profiles (PII isolated)
+    match /students/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerifiedUser() && isValidId(userId) && isOwner(userId) &&
+        isValidStudent(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(userId) &&
+        isValidStudent(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            isOwner(userId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'phone', 'city', 'educationLevel', 'updatedAt'])
+          )
+        );
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // Course enrollments
+    match /enrollments/{enrollmentId} {
+      allow get: if isValidId(enrollmentId) && isSignedIn() && (existing().studentUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.studentUid == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser() && isValidId(enrollmentId) &&
+        isValidEnrollment(incoming()) &&
+        incoming().id == enrollmentId &&
+        incoming().studentUid == request.auth.uid &&
+        incoming().status == 'active' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(enrollmentId) &&
+        isValidEnrollment(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().studentUid == existing().studentUid &&
+        incoming().courseId == existing().courseId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            existing().studentUid == request.auth.uid &&
+            existing().status != 'completed' && (
+              (incoming().diff(existing()).affectedKeys().hasOnly(['studyMode', 'batchTiming', 'phone', 'notes', 'updatedAt']) &&
+                incoming().status == existing().status) ||
+              (incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) &&
+                incoming().status == 'completed')
+            )
+          )
+        );
+      allow delete: if isAdmin() && isValidId(enrollmentId);
+    }
+
+    // Online learning progress
+    match /learningProgress/{progressId} {
+      allow get: if isValidId(progressId) && isSignedIn() && (existing().studentUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.studentUid == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser() && isValidId(progressId) &&
+        isValidLearningProgress(incoming()) &&
+        incoming().id == progressId &&
+        incoming().studentUid == request.auth.uid &&
+        incoming().assessmentScore == 0 &&
+        incoming().assessmentPassed == false &&
+        incoming().certificateId == '' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/enrollments/$(incoming().enrollmentId)) &&
+        get(/databases/$(database)/documents/enrollments/$(incoming().enrollmentId)).data.studentUid == request.auth.uid &&
+        get(/databases/$(database)/documents/enrollments/$(incoming().enrollmentId)).data.courseId == incoming().courseId;
+      allow update: if isVerifiedUser() && isValidId(progressId) &&
+        isValidLearningProgress(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().enrollmentId == existing().enrollmentId &&
+        incoming().studentUid == existing().studentUid &&
+        incoming().courseId == existing().courseId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            existing().studentUid == request.auth.uid && (
+              incoming().diff(existing()).affectedKeys().hasOnly(['completedModules', 'updatedAt']) ||
+              (incoming().diff(existing()).affectedKeys().hasOnly(['assessmentScore', 'assessmentPassed', 'updatedAt']) &&
+                incoming().completedModules.size() >= 6) ||
+              (incoming().diff(existing()).affectedKeys().hasOnly(['certificateId', 'updatedAt']) &&
+                existing().assessmentPassed == true &&
+                existing().certificateId == '' &&
+                isValidId(incoming().certificateId) &&
+                existsAfter(/databases/$(database)/documents/certificates/$(incoming().certificateId)))
+            )
+          )
+        );
+      allow delete: if isAdmin() && isValidId(progressId);
+    }
+
+    // Publicly verifiable certificates (no PII)
+    match /certificates/{certificateId} {
+      allow get: if isValidId(certificateId);
+      allow list: if isSignedIn() && (resource.data.studentUid == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser() && isValidId(certificateId) &&
+        isValidCertificate(incoming()) &&
+        incoming().id == certificateId &&
+        incoming().certificateNumber == certificateId &&
+        incoming().studentUid == request.auth.uid &&
+        incoming().status == 'valid' &&
+        incoming().issuedAt == request.time &&
+        exists(/databases/$(database)/documents/learningProgress/$(incoming().progressId)) &&
+        get(/databases/$(database)/documents/learningProgress/$(incoming().progressId)).data.studentUid == request.auth.uid &&
+        get(/databases/$(database)/documents/learningProgress/$(incoming().progressId)).data.assessmentPassed == true &&
+        get(/databases/$(database)/documents/learningProgress/$(incoming().progressId)).data.certificateId == '' &&
+        get(/databases/$(database)/documents/learningProgress/$(incoming().progressId)).data.courseId == incoming().courseId;
+      allow update: if isAdmin() && isValidId(certificateId) &&
+        isValidCertificate(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().studentUid == existing().studentUid &&
+        incoming().issuedAt == existing().issuedAt;
+      allow delete: if isAdmin() && isValidId(certificateId);
+    }
+  }
+}
